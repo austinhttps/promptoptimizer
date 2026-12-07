@@ -3,6 +3,8 @@ import { GoogleGenAI, Type } from "@google/genai";
 import OpenAI from "openai";
 import type { ModelConfig, Provider } from "@/lib/models";
 
+export type OptimizerProvider = Provider | "local";
+
 export interface OptimizationSuggestion {
   title: string;
   detail: string;
@@ -12,7 +14,7 @@ export interface OptimizationResponse {
   score: number;
   suggestions: OptimizationSuggestion[];
   rewrittenPrompt: string;
-  optimizerProvider: Provider;
+  optimizerProvider: OptimizerProvider;
   optimizerModel: string;
 }
 
@@ -72,7 +74,7 @@ function stripCodeFences(raw: string): string {
 
 function normalizePayload(
   rawText: string,
-  optimizerProvider: Provider,
+  optimizerProvider: OptimizerProvider,
   optimizerModel: string
 ): OptimizationResponse {
   const cleaned = stripCodeFences(rawText);
@@ -122,6 +124,127 @@ function normalizePayload(
     rewrittenPrompt,
     optimizerProvider,
     optimizerModel,
+  };
+}
+
+const FILLER_PATTERNS: RegExp[] = [
+  /^(?:hey|hi|hello)(?:\s+there)?[,!.\s]+/i,
+  /\bi was wondering if you could(?:\s+possibly)?\s+/gi,
+  /\bcould you(?:\s+please)?\s+/gi,
+  /\bcan you(?:\s+please)?\s+/gi,
+  /\bplease\s+/gi,
+  /\bhelp me(?:\s+out)?(?:\s+with\s+something)?[.,\s]*/gi,
+  /\bthanks(?:\s+so\s+much)?(?:\s+in\s+advance)?[!.\s]*/gi,
+  /\bthank you(?:\s+so\s+much)?(?:\s+in\s+advance)?[!.\s]*/gi,
+  /\bbasically,?\s+/gi,
+  /\bactually,?\s+/gi,
+  /\bsuper\s+/gi,
+  /\breally\s+/gi,
+];
+
+const PHRASE_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bin order to\b/gi, "to"],
+  [/\ba bunch of\b/gi, "multiple"],
+  [/\bthat are coming in\b/gi, "incoming"],
+  [/\bmake sure\b/gi, "ensure"],
+  [/\bfor example,?\b/gi, "e.g.,"],
+  [/\blike json or something similar\b/gi, "as JSON"],
+  [/\btell me which\b/gi, "identify the"],
+  [/\bgive a\b/gi, "provide a"],
+];
+
+function optimizeLocally(
+  prompt: string,
+  targetModel: ModelConfig
+): OptimizationResponse {
+  let rewritten = prompt.trim();
+  let fillerHits = 0;
+
+  for (const pattern of FILLER_PATTERNS) {
+    const matches = rewritten.match(pattern);
+    if (matches) {
+      fillerHits += matches.length;
+      rewritten = rewritten.replace(pattern, " ");
+    }
+  }
+
+  for (const [pattern, replacement] of PHRASE_REPLACEMENTS) {
+    if (pattern.test(rewritten)) {
+      fillerHits += 1;
+      rewritten = rewritten.replace(pattern, replacement);
+    }
+  }
+
+  rewritten = rewritten
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  if (!rewritten) {
+    rewritten = prompt.trim();
+  } else {
+    rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+  }
+
+  const hasDelimiters = /```|<[a-z_]+>|###/i.test(prompt);
+  const hasOutputFormat =
+    /\b(json|markdown|bullet|table|csv|xml|yaml|schema)\b/i.test(prompt);
+  const hasConstraints =
+    /\b(sentence|word|max|limit|only|must|strict|concise)\b/i.test(prompt);
+
+  let score = 8;
+  if (fillerHits >= 3) score -= 3;
+  else if (fillerHits >= 1) score -= 1;
+  if (!hasDelimiters && prompt.length > 160) score -= 1;
+  if (!hasOutputFormat) score -= 1;
+  if (!hasConstraints) score -= 1;
+  score = Math.min(10, Math.max(1, score));
+
+  const suggestions: OptimizationSuggestion[] = [];
+
+  if (fillerHits > 0) {
+    suggestions.push({
+      title: "Remove conversational filler",
+      detail: `Trimmed ${fillerHits} redundant greeting, politeness, or hedging phrase${fillerHits === 1 ? "" : "s"} to reduce input tokens without losing intent.`,
+    });
+  } else {
+    suggestions.push({
+      title: "Tighten instruction phrasing",
+      detail: `Use direct imperative verbs targeted at ${targetModel.name} to keep token overhead minimal.`,
+    });
+  }
+
+  if (!hasDelimiters) {
+    suggestions.push({
+      title: "Add explicit input delimiters",
+      detail:
+        "Wrap pasted data or examples in XML tags (e.g., <input>...</input>) or triple backticks so the model separates instructions from data.",
+    });
+  }
+
+  if (!hasOutputFormat) {
+    suggestions.push({
+      title: "Specify an output format",
+      detail:
+        "State the exact response structure (e.g., JSON keys, Markdown list, or single-line string) to prevent verbose preamble.",
+    });
+  }
+
+  if (!hasConstraints || suggestions.length < 3) {
+    suggestions.push({
+      title: "Define length and edge-case rules",
+      detail:
+        "Add explicit bounds (sentence count, tone, or fallback behavior for ambiguous inputs) to improve consistency.",
+    });
+  }
+
+  return {
+    score,
+    suggestions: suggestions.slice(0, 4),
+    rewrittenPrompt: rewritten,
+    optimizerProvider: "local",
+    optimizerModel: "heuristic-v1",
   };
 }
 
@@ -180,11 +303,8 @@ async function optimizeWithOpenAI(
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY is not configured");
 
-  // Use gpt-4o-mini for reliable JSON mode without o-series parameter restrictions
   const optimizerModel =
-    targetModel.provider === "openai" && !targetModel.id.startsWith("o")
-      ? targetModel.id
-      : "gpt-4o-mini";
+    targetModel.provider === "openai" ? targetModel.id : "gpt-6.2-sol";
   const client = new OpenAI({ apiKey });
 
   const completion = await client.chat.completions.create({
@@ -214,7 +334,7 @@ async function optimizeWithAnthropic(
   const optimizerModel =
     targetModel.provider === "anthropic"
       ? targetModel.id
-      : "claude-sonnet-4-20250514";
+      : "claude-sonnet-5-5";
   const client = new Anthropic({ apiKey });
 
   const message = await client.messages.create({
@@ -247,22 +367,13 @@ async function runProvider(
   }
 }
 
-export class NoApiKeyError extends Error {
-  constructor() {
-    super(
-      "No LLM API key configured. Add GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY to .env.local and restart the server."
-    );
-    this.name = "NoApiKeyError";
-  }
-}
-
 export async function optimizePrompt(
   prompt: string,
   targetModel: ModelConfig
 ): Promise<OptimizationResponse> {
   const providers = resolveProviderOrder(targetModel.provider);
   if (providers.length === 0) {
-    throw new NoApiKeyError();
+    return optimizeLocally(prompt, targetModel);
   }
 
   const errors: string[] = [];

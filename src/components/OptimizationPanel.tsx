@@ -149,10 +149,43 @@ export function OptimizationPanel({
             {result.score} / 10
           </span>
         </div>
-        <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-          via {result.optimizerModel}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${
+              result.optimizerProvider === "local"
+                ? "bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700"
+                : "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30"
+            }`}
+          >
+            {result.optimizerProvider === "local" ? "Local" : "Cloud AI"}
+          </span>
+          <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+            via {result.optimizerModel}
+          </span>
+        </div>
       </div>
+
+      {result.optimizerProvider === "local" && (
+        <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          Running on the zero-config local heuristic. Add{" "}
+          <code className="font-mono text-zinc-800 dark:text-zinc-200">
+            GEMINI_API_KEY
+          </code>
+          ,{" "}
+          <code className="font-mono text-zinc-800 dark:text-zinc-200">
+            OPENAI_API_KEY
+          </code>
+          , or{" "}
+          <code className="font-mono text-zinc-800 dark:text-zinc-200">
+            ANTHROPIC_API_KEY
+          </code>{" "}
+          to{" "}
+          <code className="font-mono text-zinc-800 dark:text-zinc-200">
+            .env.local
+          </code>{" "}
+          to upgrade to cloud AI rewrites.
+        </div>
+      )}
 
       {/* Before vs After Token Savings */}
       {hasTokenStats && (

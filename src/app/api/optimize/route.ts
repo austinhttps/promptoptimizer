@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getModelById } from "@/lib/models";
-import { NoApiKeyError, optimizePrompt } from "@/lib/optimizer";
+import { optimizePrompt } from "@/lib/optimizer";
 
 interface OptimizeRequest {
   prompt?: unknown;
@@ -37,9 +37,6 @@ export async function POST(request: Request) {
     const result = await optimizePrompt(prompt, model);
     return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof NoApiKeyError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
-    }
     const message =
       err instanceof Error ? err.message : "Failed to optimize prompt";
     return NextResponse.json({ error: message }, { status: 502 });
