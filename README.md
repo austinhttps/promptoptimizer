@@ -54,7 +54,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Anthropic | Claude Opus 4 | `claude-opus-4-20250514` | 200,000 | $15.00 |
 | Anthropic | Claude 3.5 Haiku | `claude-3-5-haiku-latest` | 200,000 | $0.80 |
 | Google | Gemini 2.5 Pro | `gemini-2.5-pro` | 1,048,576 | $1.25 |
-| Google | Gemini 2.5 Flash | `gemini-2.5-flash` | 1,048,576 | $0.30 |
+| Google | Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | 1,048,576 | $0.10 |
 | Google | Gemini 2.0 Flash | `gemini-2.0-flash` | 1,048,576 | $0.10 |
 
 ## Project Structure

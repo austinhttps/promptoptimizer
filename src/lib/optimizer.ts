@@ -133,7 +133,9 @@ async function optimizeWithGoogle(
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
 
   const optimizerModel =
-    targetModel.provider === "google" ? targetModel.id : "gemini-2.5-flash";
+    targetModel.provider === "google"
+      ? targetModel.id
+      : "gemini-3.5-flash-lite";
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({

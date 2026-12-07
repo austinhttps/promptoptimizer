@@ -71,6 +71,15 @@ export const MODELS: ModelConfig[] = [
 
   // Google
   {
+    id: "gemini-3.5-flash-lite",
+    name: "Gemini 3.5 Flash-Lite",
+    provider: "google",
+    providerLabel: "Google",
+    contextWindow: 1_048_576,
+    inputCostPer1M: 0.1,
+    description: "Fast, cost-efficient Gemini model",
+  },
+  {
     id: "gemini-2.5-pro",
     name: "Gemini 2.5 Pro",
     provider: "google",
@@ -78,15 +87,6 @@ export const MODELS: ModelConfig[] = [
     contextWindow: 1_048_576,
     inputCostPer1M: 1.25,
     description: "Advanced reasoning with 1M context",
-  },
-  {
-    id: "gemini-2.5-flash",
-    name: "Gemini 2.5 Flash",
-    provider: "google",
-    providerLabel: "Google",
-    contextWindow: 1_048_576,
-    inputCostPer1M: 0.3,
-    description: "Fast hybrid reasoning model",
   },
   {
     id: "gemini-2.0-flash",
