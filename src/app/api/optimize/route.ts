@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server";
 import { getModelById } from "@/lib/models";
-import { optimizePrompt } from "@/lib/optimizer";
+import { optimizePrompt, type ByokApiKeys } from "@/lib/optimizer";
 
 interface OptimizeRequest {
   prompt?: unknown;
   modelId?: unknown;
+  apiKeys?: unknown;
+}
+
+function sanitizeApiKeys(raw: unknown): ByokApiKeys | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const keys: ByokApiKeys = {};
+  if (typeof obj.gemini === "string" && obj.gemini.trim()) {
+    keys.gemini = obj.gemini.trim();
+  }
+  if (typeof obj.openai === "string" && obj.openai.trim()) {
+    keys.openai = obj.openai.trim();
+  }
+  if (typeof obj.anthropic === "string" && obj.anthropic.trim()) {
+    keys.anthropic = obj.anthropic.trim();
+  }
+  return Object.keys(keys).length > 0 ? keys : undefined;
 }
 
 export async function POST(request: Request) {
@@ -34,7 +51,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await optimizePrompt(prompt, model);
+    const apiKeys = sanitizeApiKeys(body.apiKeys);
+    const result = await optimizePrompt(prompt, model, apiKeys);
     return NextResponse.json(result);
   } catch (err) {
     const message =

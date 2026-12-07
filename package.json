@@ -11,6 +11,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@google/genai": "^3.7.0",
+    "@huggingface/transformers": "^4.3.2",
     "diff": "^9.0.0",
     "js-tiktoken": "^1.0.21",
     "lucide-react": "^1.88.0",

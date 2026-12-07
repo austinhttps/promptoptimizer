@@ -11,7 +11,10 @@ import {
   Upload,
 } from "lucide-react";
 import { estimateCostUsd, type ModelConfig } from "@/lib/models";
-import type { OptimizationResponse } from "@/lib/optimizer";
+import type {
+  OptimizationResponse,
+  OptimizerProvider,
+} from "@/lib/optimizer-shared";
 import { PromptDiffView } from "@/components/PromptDiffView";
 
 interface OptimizationPanelProps {
@@ -31,6 +34,38 @@ function formatSavingsCost(deltaUsd: number): string {
   if (abs === 0) return "$0.00000";
   if (abs < 0.00001) return `${sign}< $0.00001`;
   return `${sign}$${abs.toFixed(5)}`;
+}
+
+function getEngineBadge(provider: OptimizerProvider): {
+  label: string;
+  className: string;
+} {
+  switch (provider) {
+    case "chrome-ai":
+      return {
+        label: "Chrome AI",
+        className:
+          "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-500/30",
+      };
+    case "huggingface":
+      return {
+        label: "Browser AI (HF)",
+        className:
+          "bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-500/30",
+      };
+    case "local":
+      return {
+        label: "Heuristic",
+        className:
+          "bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700",
+      };
+    default:
+      return {
+        label: "Cloud AI",
+        className:
+          "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30",
+      };
+  }
 }
 
 export function OptimizationPanel({
@@ -132,6 +167,8 @@ export function OptimizationPanel({
         ? "bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-500/30"
         : "bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-500/30";
 
+  const engineBadge = getEngineBadge(result.optimizerProvider);
+
   return (
     <section
       aria-label="Optimization Results"
@@ -151,13 +188,9 @@ export function OptimizationPanel({
         </div>
         <div className="flex items-center gap-2">
           <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${
-              result.optimizerProvider === "local"
-                ? "bg-zinc-100 text-zinc-700 ring-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700"
-                : "bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-500/30"
-            }`}
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${engineBadge.className}`}
           >
-            {result.optimizerProvider === "local" ? "Local" : "Cloud AI"}
+            {engineBadge.label}
           </span>
           <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
             via {result.optimizerModel}
@@ -167,23 +200,15 @@ export function OptimizationPanel({
 
       {result.optimizerProvider === "local" && (
         <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
-          Running on the zero-config local heuristic. Add{" "}
-          <code className="font-mono text-zinc-800 dark:text-zinc-200">
-            GEMINI_API_KEY
-          </code>
-          ,{" "}
-          <code className="font-mono text-zinc-800 dark:text-zinc-200">
-            OPENAI_API_KEY
-          </code>
-          , or{" "}
-          <code className="font-mono text-zinc-800 dark:text-zinc-200">
-            ANTHROPIC_API_KEY
-          </code>{" "}
-          to{" "}
-          <code className="font-mono text-zinc-800 dark:text-zinc-200">
-            .env.local
-          </code>{" "}
-          to upgrade to cloud AI rewrites.
+          Running on the zero-config local heuristic. Load{" "}
+          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+            Browser AI (HF)
+          </span>{" "}
+          or add optional{" "}
+          <span className="font-medium text-zinc-800 dark:text-zinc-200">
+            API Keys
+          </span>{" "}
+          for LLM-powered rewrites.
         </div>
       )}
 

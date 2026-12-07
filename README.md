@@ -1,18 +1,20 @@
 # Prompt Optimizer
 
-Next.js App Router web app for counting prompt tokens, estimating input costs, and rewriting prompts for clarity and token efficiency across OpenAI, Anthropic, and Google models. Works out of the box with zero API keys.
+Next.js App Router web app for counting prompt tokens, estimating input costs, and rewriting prompts for clarity and token efficiency across OpenAI, Anthropic, and Google models. Runs publicly with zero required server API keys.
 
 ## Features
 
-- **Model Selector**: Switch between 9 models across OpenAI, Anthropic, and Google with context window and per-1M token pricing metadata.
+- **Model Selector**: Switch between 9 target models across OpenAI, Anthropic, and Google with context window and per-1M token pricing metadata.
 - **Live Token & Cost Counter**:
   - Instant client-side counting for OpenAI models via `js-tiktoken` (`o200k_base`).
   - Debounced `/api/count-tokens` endpoint using `@anthropic-ai/sdk` (`messages.countTokens`) and `@google/genai` (`models.countTokens`), with an explicit `Exact` vs `Estimated` badge and a `ceil(chars / 4)` fallback when keys are absent.
   - Context window usage bar and estimated input cost per call.
-- **AI Prompt Improver (`/api/optimize`)**:
-  - Zero-config local heuristic optimizer (`heuristic-v1`) runs automatically when no API keys are configured.
-  - Upgrades to cloud AI rewrites when any key is set in `.env.local`, returning a 1–10 clarity/efficiency score, 3–4 actionable suggestions, a rewritten prompt, and an apples-to-apples before/after token savings comparison.
-  - Word-level inline diff view alongside a copyable rewritten view and a one-click **Use as Input** action.
+- **Tiered Prompt Optimizer (Zero-Server-Cost Ready)**:
+  1. **Chrome Built-in AI**: Uses the browser's `LanguageModel` / Prompt API directly with zero download when available.
+  2. **Hugging Face Browser AI (Opt-in)**: Runs quantized `onnx-community/Qwen2.5-0.5B-Instruct` (`q4`, WebGPU with WASM fallback) inside a dedicated Web Worker with progress tracking and browser caching.
+  3. **Optional BYOK / Cloud AI**: Users can optionally save their own Gemini, OpenAI, or Anthropic keys in `localStorage` (forwarded per request, never persisted on the server). Cloud optimization decouples the target model from the optimizer model and pins dedicated low-cost models (`gemini-3.5-flash-lite` -> `gpt-6-luna` / `gpt-4o-mini` -> `claude-haiku-5-5`).
+  4. **Local Heuristic (`heuristic-v1`)**: Instant deterministic rewrite that strips filler, collapses verbose phrasing, tightens multi-sentence requests, and formats multi-step instructions.
+- **Diff & Metrics**: Clarity/efficiency score (1–10), 3–4 actionable suggestions, apples-to-apples before/after token & cost delta, word-level inline diff, and **Use as Input**.
 - **Light / Dark Workspace**: System-aware theme toggle persisted in `localStorage`.
 
 ## Quick Start
@@ -26,7 +28,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-To enable cloud AI rewrites and exact Anthropic/Gemini SDK token counting, copy `.env.example` to `.env.local` and add one or more API keys:
+To optionally configure server-side keys, copy `.env.example` to `.env.local`:
 
 ```bash
 cp .env.example .env.local
@@ -36,15 +38,11 @@ cp .env.example .env.local
 
 | Variable | Used For |
 | --- | --- |
-| `GEMINI_API_KEY` | Exact Gemini token counts + Gemini cloud prompt optimization |
-| `OPENAI_API_KEY` | OpenAI cloud prompt optimization (OpenAI token counting runs locally) |
-| `ANTHROPIC_API_KEY` | Exact Claude token counts + Claude cloud prompt optimization |
+| `GEMINI_API_KEY` | Exact Gemini token counts + `gemini-3.5-flash-lite` optimization |
+| `OPENAI_API_KEY` | `gpt-6-luna` (fallback `gpt-4o-mini`) optimization |
+| `ANTHROPIC_API_KEY` | Exact Claude token counts + `claude-haiku-5-5` optimization |
 
-**Routing behavior**:
-- `/api/count-tokens` falls back to `ceil(chars / 4)` if the selected provider's key is missing.
-- `/api/optimize` tries the selected model's provider first, then falls back to any other configured key (`google` -> `openai` -> `anthropic`). If no keys are configured, it runs the local `heuristic-v1` optimizer and returns `200 OK`.
-
-## Supported Models
+## Supported Target Models
 
 | Provider | Model | ID | Context Window | Input Cost / 1M |
 | --- | --- | --- | --- | --- |
@@ -64,22 +62,29 @@ cp .env.example .env.local
 src/
 ├── app/
 │   ├── api/
-│   │   ├── count-tokens/route.ts   # Anthropic & Gemini SDK token counting + fallback
-│   │   └── optimize/route.ts       # Multi-provider cloud routing + local heuristic fallback
+│   │   ├── count-tokens/route.ts   # Anthropic & Gemini SDK token counting + BYOK/fallback
+│   │   └── optimize/route.ts       # Low-cost cloud routing + BYOK + heuristic fallback
 │   ├── globals.css
 │   ├── layout.tsx
 │   └── page.tsx
 ├── components/
+│   ├── ApiKeysModal.tsx            # Optional browser-local BYOK key manager
 │   ├── ModelSelector.tsx
 │   ├── OptimizationPanel.tsx
 │   ├── PromptDiffView.tsx
 │   ├── PromptWorkbench.tsx
 │   ├── ThemeToggle.tsx
 │   └── TokenMetricsCard.tsx
-└── lib/
-    ├── models.ts                   # Model catalog & cost helpers
-    ├── optimizer.ts                # Cloud routing, local heuristic & JSON normalization
-    └── tokenizer.ts                # js-tiktoken (o200k_base) + fallback estimator
+├── lib/
+│   ├── byok.ts                     # localStorage BYOK helpers
+│   ├── chrome-ai.ts                # Browser LanguageModel / Prompt API wrapper
+│   ├── hf-browser.ts               # Web Worker client for Hugging Face browser AI
+│   ├── models.ts                   # Target model catalog & cost helpers
+│   ├── optimizer-shared.ts         # Shared types, system prompt, JSON parser & heuristic-v1
+│   ├── optimizer.ts                # Decoupled low-cost cloud routing
+│   └── tokenizer.ts                # js-tiktoken (o200k_base) + fallback estimator
+└── workers/
+    └── hf-optimizer.worker.ts      # Qwen2.5-0.5B-Instruct (q4, WebGPU/WASM) worker
 ```
 
 ## License

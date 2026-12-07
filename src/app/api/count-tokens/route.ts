@@ -11,6 +11,16 @@ import {
 interface CountTokensRequest {
   text?: unknown;
   modelId?: unknown;
+  apiKeys?: unknown;
+}
+
+function getByokKey(
+  raw: unknown,
+  provider: "gemini" | "anthropic"
+): string | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const val = (raw as Record<string, unknown>)[provider];
+  return typeof val === "string" && val.trim() ? val.trim() : undefined;
 }
 
 export async function POST(request: Request) {
@@ -44,7 +54,9 @@ export async function POST(request: Request) {
   }
 
   if (model.provider === "anthropic") {
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const apiKey =
+      getByokKey(body.apiKeys, "anthropic") ||
+      process.env.ANTHROPIC_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json<TokenCountResult>({
         tokens: estimateTokensFallback(text),
@@ -74,7 +86,8 @@ export async function POST(request: Request) {
   }
 
   // Google Gemini
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiKey =
+    getByokKey(body.apiKeys, "gemini") || process.env.GEMINI_API_KEY?.trim();
   if (!geminiKey) {
     return NextResponse.json<TokenCountResult>({
       tokens: estimateTokensFallback(text),
