@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { getModelById } from "@/lib/models";
-import { optimizePrompt, type ByokApiKeys } from "@/lib/optimizer";
+import {
+  optimizePrompt,
+  type ByokApiKeys,
+  type OptimizationMode,
+} from "@/lib/optimizer";
 
 interface OptimizeRequest {
   prompt?: unknown;
   modelId?: unknown;
   apiKeys?: unknown;
+  mode?: unknown;
 }
 
 function sanitizeApiKeys(raw: unknown): ByokApiKeys | undefined {
@@ -52,7 +57,9 @@ export async function POST(request: Request) {
 
   try {
     const apiKeys = sanitizeApiKeys(body.apiKeys);
-    const result = await optimizePrompt(prompt, model, apiKeys);
+    const mode: OptimizationMode =
+      body.mode === "compact" ? "compact" : "balanced";
+    const result = await optimizePrompt(prompt, model, apiKeys, mode);
     return NextResponse.json(result);
   } catch (err) {
     const message =

@@ -9,6 +9,8 @@ export type OptimizerEngine =
   | "cloud"
   | "local";
 
+export type OptimizationMode = "balanced" | "compact";
+
 export interface ByokApiKeys {
   gemini?: string;
   openai?: string;
@@ -34,7 +36,23 @@ interface RawOptimizationPayload {
   rewrittenPrompt?: unknown;
 }
 
-export function buildSystemInstruction(targetModel: ModelConfig): string {
+export function buildSystemInstruction(
+  targetModel: ModelConfig,
+  mode: OptimizationMode = "balanced"
+): string {
+  const modeRules =
+    mode === "balanced"
+      ? [
+          "- Lossless preservation rule: Preserve EVERY requirement, constraint, example, identifier, variable, and factual detail from the original prompt. Never summarize away or drop instructions.",
+          "- Only remove conversational filler, hedging, and true repetition.",
+          "- Improve structure using clear sections, explicit delimiters (XML tags or Markdown headers/code fences), and explicit output format instructions.",
+          "- If the prompt is already concise and information-dense, it is completely fine for rewrittenPrompt to have a similar or slightly higher token count in exchange for clarity.",
+        ]
+      : [
+          "- Prioritize token reduction by tightening phrasing and removing filler or redundancy while still preserving all core requirements, constraints, identifiers, and variables.",
+          "- Use concise imperative phrasing, compact delimiters, and explicit output format instructions.",
+        ];
+
   return [
     `You are a senior prompt engineer optimizing a user prompt targeted at ${targetModel.name} (${targetModel.providerLabel}).`,
     "Analyze the prompt for clarity, specificity, structure, and token efficiency.",
@@ -44,11 +62,11 @@ export function buildSystemInstruction(targetModel: ModelConfig): string {
     '  "suggestions": [',
     '    { "title": "<short action title>", "detail": "<specific 1-2 sentence explanation>" }',
     "  ],",
-    '  "rewrittenPrompt": "<concise, token-efficient rewrite that preserves full intent>"',
+    '  "rewrittenPrompt": "<rewritten prompt following the preservation and clarity rules below>"',
     "}",
     "Rules:",
     "- Provide 3 to 4 actionable suggestions (e.g., removing filler, adding XML/Markdown delimiters, specifying output format, tightening constraints).",
-    "- Keep the rewrittenPrompt measurably tighter and clearer without losing required context or instructions.",
+    ...modeRules,
     "- Do not wrap the JSON in markdown fences or add extra commentary.",
   ].join("\n");
 }
@@ -126,7 +144,7 @@ export function normalizeOptimizationPayload(
   };
 }
 
-const FILLER_PATTERNS: RegExp[] = [
+const BALANCED_FILLER_PATTERNS: RegExp[] = [
   /^(?:hey|hi|hello)(?:\s+there)?[,!.\s]+/i,
   /\bi was wondering if you could(?:\s+possibly)?\s+/gi,
   /\bi would (?:really )?(?:like|love|appreciate)(?:\s+it)?\s+if\s+you\s+(?:could|would)\s+/gi,
@@ -139,6 +157,9 @@ const FILLER_PATTERNS: RegExp[] = [
   /\bthank you(?:\s+so\s+much)?(?:\s+in\s+advance)?[!.\s]*/gi,
   /\bbasically,?\s+/gi,
   /\bactually,?\s+/gi,
+];
+
+const COMPACT_ONLY_FILLER_PATTERNS: RegExp[] = [
   /\bkind of\s+/gi,
   /\bsort of\s+/gi,
   /\bsuper\s+/gi,
@@ -175,12 +196,18 @@ function tightenSentence(sentence: string): string {
 
 export function optimizeLocally(
   prompt: string,
-  targetModel: ModelConfig
+  targetModel: ModelConfig,
+  mode: OptimizationMode = "balanced"
 ): OptimizationResponse {
   let cleaned = prompt.trim();
   let fillerHits = 0;
 
-  for (const pattern of FILLER_PATTERNS) {
+  const activeFillers =
+    mode === "compact"
+      ? [...BALANCED_FILLER_PATTERNS, ...COMPACT_ONLY_FILLER_PATTERNS]
+      : BALANCED_FILLER_PATTERNS;
+
+  for (const pattern of activeFillers) {
     const matches = cleaned.match(pattern);
     if (matches) {
       fillerHits += matches.length;
@@ -188,11 +215,13 @@ export function optimizeLocally(
     }
   }
 
-  for (const [pattern, replacement] of PHRASE_REPLACEMENTS) {
-    const matches = cleaned.match(pattern);
-    if (matches) {
-      fillerHits += matches.length;
-      cleaned = cleaned.replace(pattern, replacement);
+  if (mode === "compact") {
+    for (const [pattern, replacement] of PHRASE_REPLACEMENTS) {
+      const matches = cleaned.match(pattern);
+      if (matches) {
+        fillerHits += matches.length;
+        cleaned = cleaned.replace(pattern, replacement);
+      }
     }
   }
 
@@ -203,20 +232,27 @@ export function optimizeLocally(
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  // Tighten multi-sentence prompts and format >=3 distinct sentences as crisp bullets
-  const rawSentences = cleaned
-    .split(/(?<=[.!?])\s+/)
-    .map(tightenSentence)
-    .filter((s) => s.length > 2);
-
   let rewritten: string;
-  if (rawSentences.length >= 3) {
-    rewritten = rawSentences.map((s) => `- ${s}`).join("\n");
-  } else if (rawSentences.length > 0) {
-    rewritten = rawSentences.join(" ");
+  if (mode === "compact") {
+    const rawSentences = cleaned
+      .split(/(?<=[.!?])\s+/)
+      .map(tightenSentence)
+      .filter((s) => s.length > 2);
+
+    if (rawSentences.length >= 3) {
+      rewritten = rawSentences.map((s) => `- ${s}`).join("\n");
+    } else if (rawSentences.length > 0) {
+      rewritten = rawSentences.join(" ");
+    } else {
+      rewritten = cleaned || prompt.trim();
+      rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+    }
   } else {
+    // Balanced: preserve original line breaks, examples, identifiers, and structure
     rewritten = cleaned || prompt.trim();
-    rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+    if (rewritten.length > 0) {
+      rewritten = rewritten.charAt(0).toUpperCase() + rewritten.slice(1);
+    }
   }
 
   const hasDelimiters = /```|<[a-z_]+>|###/i.test(prompt);

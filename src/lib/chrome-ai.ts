@@ -2,6 +2,7 @@ import type { ModelConfig } from "@/lib/models";
 import {
   buildSystemInstruction,
   normalizeOptimizationPayload,
+  type OptimizationMode,
   type OptimizationResponse,
 } from "@/lib/optimizer-shared";
 
@@ -69,7 +70,8 @@ const OPTIMIZATION_JSON_SCHEMA = {
 
 export async function optimizeWithChromeAI(
   prompt: string,
-  targetModel: ModelConfig
+  targetModel: ModelConfig,
+  mode: OptimizationMode = "balanced"
 ): Promise<OptimizationResponse> {
   const api = getLanguageModelApi();
   if (!api) {
@@ -78,7 +80,7 @@ export async function optimizeWithChromeAI(
 
   const session = await api.create({
     initialPrompts: [
-      { role: "system", content: buildSystemInstruction(targetModel) },
+      { role: "system", content: buildSystemInstruction(targetModel, mode) },
     ],
   });
 

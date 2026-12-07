@@ -28,6 +28,7 @@ import { DEFAULT_MODEL_ID, getModelById, MODELS } from "@/lib/models";
 import {
   optimizeLocally,
   type ByokApiKeys,
+  type OptimizationMode,
   type OptimizationResponse,
   type OptimizerEngine,
 } from "@/lib/optimizer-shared";
@@ -49,6 +50,7 @@ export function PromptWorkbench() {
   const [modelId, setModelId] = useState<string>(DEFAULT_MODEL_ID);
   const [prompt, setPrompt] = useState<string>("");
   const [engine, setEngine] = useState<OptimizerEngine>("auto");
+  const [mode, setMode] = useState<OptimizationMode>("balanced");
 
   // BYOK state (localStorage-only)
   const [byokKeys, setByokKeys] = useState<ByokApiKeys>({});
@@ -243,6 +245,7 @@ export function PromptWorkbench() {
         prompt,
         modelId: selectedModel.id,
         apiKeys: byokKeys,
+        mode,
       }),
     });
     const optPayload = await optimizeRes.json();
@@ -258,11 +261,11 @@ export function PromptWorkbench() {
 
   const runSelectedEngine = async (): Promise<OptimizationResponse> => {
     if (engine === "local") {
-      return optimizeLocally(prompt, selectedModel);
+      return optimizeLocally(prompt, selectedModel, mode);
     }
 
     if (engine === "chrome-ai") {
-      return optimizeWithChromeAI(prompt, selectedModel);
+      return optimizeWithChromeAI(prompt, selectedModel, mode);
     }
 
     if (engine === "huggingface") {
@@ -273,7 +276,7 @@ export function PromptWorkbench() {
         setHfProgress(100);
         setHfStatus("ready");
       }
-      return optimizeWithHuggingFace(prompt, selectedModel);
+      return optimizeWithHuggingFace(prompt, selectedModel, mode);
     }
 
     if (engine === "cloud") {
@@ -286,14 +289,14 @@ export function PromptWorkbench() {
     }
     if (chromeAIStatus === "available") {
       try {
-        return await optimizeWithChromeAI(prompt, selectedModel);
+        return await optimizeWithChromeAI(prompt, selectedModel, mode);
       } catch {
         // Fall through to next tier
       }
     }
     if (hfStatus === "ready" || isHuggingFaceReady()) {
       try {
-        return await optimizeWithHuggingFace(prompt, selectedModel);
+        return await optimizeWithHuggingFace(prompt, selectedModel, mode);
       } catch {
         // Fall through to server / heuristic
       }
@@ -477,6 +480,48 @@ export function PromptWorkbench() {
                   Browser AI load failed: {hfProgressLabel}
                 </p>
               )}
+
+              {/* Optimization Mode Toggle */}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Mode:{" "}
+                  <span className="text-zinc-700 dark:text-zinc-300">
+                    {mode === "balanced"
+                      ? "Lossless clarity & structure"
+                      : "Prioritize shorter tokens"}
+                  </span>
+                </span>
+                <div
+                  role="group"
+                  aria-label="Optimization mode"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-950"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={mode === "balanced"}
+                    onClick={() => setMode("balanced")}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      mode === "balanced"
+                        ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
+                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    Balanced
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "compact"}
+                    onClick={() => setMode("compact")}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      mode === "compact"
+                        ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
+                        : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    Compact
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div className="mt-4 space-y-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">

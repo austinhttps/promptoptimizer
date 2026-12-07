@@ -7,6 +7,7 @@ import {
   normalizeOptimizationPayload,
   optimizeLocally,
   type ByokApiKeys,
+  type OptimizationMode,
   type OptimizationResponse,
 } from "@/lib/optimizer-shared";
 
@@ -48,7 +49,8 @@ export function resolveConfiguredProviders(
 async function optimizeWithGoogle(
   prompt: string,
   targetModel: ModelConfig,
-  apiKey: string
+  apiKey: string,
+  mode: OptimizationMode
 ): Promise<OptimizationResponse> {
   const optimizerModel = "gemini-3.5-flash-lite";
   const ai = new GoogleGenAI({ apiKey });
@@ -57,7 +59,7 @@ async function optimizeWithGoogle(
     model: optimizerModel,
     contents: `Optimize this prompt:\n\n${prompt}`,
     config: {
-      systemInstruction: buildSystemInstruction(targetModel),
+      systemInstruction: buildSystemInstruction(targetModel, mode),
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,
@@ -91,10 +93,11 @@ async function optimizeWithGoogle(
 async function optimizeWithOpenAI(
   prompt: string,
   targetModel: ModelConfig,
-  apiKey: string
+  apiKey: string,
+  mode: OptimizationMode
 ): Promise<OptimizationResponse> {
   const client = new OpenAI({ apiKey });
-  const systemInstruction = buildSystemInstruction(targetModel);
+  const systemInstruction = buildSystemInstruction(targetModel, mode);
   const candidates = ["gpt-6-luna", "gpt-4o-mini"];
 
   let lastError: unknown;
@@ -128,7 +131,8 @@ async function optimizeWithOpenAI(
 async function optimizeWithAnthropic(
   prompt: string,
   targetModel: ModelConfig,
-  apiKey: string
+  apiKey: string,
+  mode: OptimizationMode
 ): Promise<OptimizationResponse> {
   const optimizerModel = "claude-haiku-5-5";
   const client = new Anthropic({ apiKey });
@@ -136,7 +140,7 @@ async function optimizeWithAnthropic(
   const message = await client.messages.create({
     model: optimizerModel,
     max_tokens: 2048,
-    system: buildSystemInstruction(targetModel),
+    system: buildSystemInstruction(targetModel, mode),
     messages: [{ role: "user", content: `Optimize this prompt:\n\n${prompt}` }],
   });
 
@@ -156,26 +160,28 @@ async function runProvider(
   provider: Provider,
   prompt: string,
   targetModel: ModelConfig,
-  apiKey: string
+  apiKey: string,
+  mode: OptimizationMode
 ): Promise<OptimizationResponse> {
   switch (provider) {
     case "google":
-      return optimizeWithGoogle(prompt, targetModel, apiKey);
+      return optimizeWithGoogle(prompt, targetModel, apiKey, mode);
     case "openai":
-      return optimizeWithOpenAI(prompt, targetModel, apiKey);
+      return optimizeWithOpenAI(prompt, targetModel, apiKey, mode);
     case "anthropic":
-      return optimizeWithAnthropic(prompt, targetModel, apiKey);
+      return optimizeWithAnthropic(prompt, targetModel, apiKey, mode);
   }
 }
 
 export async function optimizePrompt(
   prompt: string,
   targetModel: ModelConfig,
-  byokKeys?: ByokApiKeys
+  byokKeys?: ByokApiKeys,
+  mode: OptimizationMode = "balanced"
 ): Promise<OptimizationResponse> {
   const providers = resolveConfiguredProviders(byokKeys);
   if (providers.length === 0) {
-    return optimizeLocally(prompt, targetModel);
+    return optimizeLocally(prompt, targetModel, mode);
   }
 
   const errors: string[] = [];
@@ -183,7 +189,7 @@ export async function optimizePrompt(
     const apiKey = resolveProviderKey(provider, byokKeys);
     if (!apiKey) continue;
     try {
-      return await runProvider(provider, prompt, targetModel, apiKey);
+      return await runProvider(provider, prompt, targetModel, apiKey, mode);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(`Optimizer provider ${provider} failed:`, msg);

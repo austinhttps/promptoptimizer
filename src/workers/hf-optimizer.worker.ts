@@ -6,6 +6,7 @@ import {
   buildSystemInstruction,
   normalizeOptimizationPayload,
   optimizeLocally,
+  type OptimizationMode,
 } from "@/lib/optimizer-shared";
 
 const MODEL_ID = "onnx-community/Qwen2.5-0.5B-Instruct";
@@ -15,7 +16,13 @@ env.useBrowserCache = true;
 
 type WorkerRequest =
   | { type: "load"; id: string }
-  | { type: "optimize"; id: string; prompt: string; targetModel: ModelConfig };
+  | {
+      type: "optimize";
+      id: string;
+      prompt: string;
+      targetModel: ModelConfig;
+      mode: OptimizationMode;
+    };
 
 let generator: TextGenerationPipeline | null = null;
 let activeDevice: "webgpu" | "wasm" = "wasm";
@@ -103,13 +110,22 @@ self.addEventListener("message", async (event: MessageEvent<WorkerRequest>) => {
   if (msg.type === "optimize") {
     try {
       const pipe = await getGenerator();
+      const mode: OptimizationMode = msg.mode ?? "balanced";
       const messages = [
-        { role: "system", content: buildSystemInstruction(msg.targetModel) },
+        {
+          role: "system",
+          content: buildSystemInstruction(msg.targetModel, mode),
+        },
         { role: "user", content: `Optimize this prompt:\n\n${msg.prompt}` },
       ];
 
+      const maxNewTokens = Math.min(
+        2048,
+        Math.max(768, Math.ceil(msg.prompt.length / 2) + 400)
+      );
+
       const output = await pipe(messages, {
-        max_new_tokens: 512,
+        max_new_tokens: maxNewTokens,
         do_sample: false,
         return_full_text: false,
       });
@@ -135,7 +151,11 @@ self.addEventListener("message", async (event: MessageEvent<WorkerRequest>) => {
         self.postMessage({ type: "result", id: msg.id, result });
       } catch {
         // Fallback to upgraded heuristic if small local model output was malformed JSON
-        const heuristic = optimizeLocally(msg.prompt, msg.targetModel);
+        const heuristic = optimizeLocally(
+          msg.prompt,
+          msg.targetModel,
+          msg.mode ?? "balanced"
+        );
         self.postMessage({
           type: "result",
           id: msg.id,

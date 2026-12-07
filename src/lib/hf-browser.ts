@@ -1,5 +1,8 @@
 import type { ModelConfig } from "@/lib/models";
-import type { OptimizationResponse } from "@/lib/optimizer-shared";
+import type {
+  OptimizationMode,
+  OptimizationResponse,
+} from "@/lib/optimizer-shared";
 
 export type HfLoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -94,7 +97,8 @@ export function loadHuggingFaceModel(): Promise<"webgpu" | "wasm"> {
 
 export function optimizeWithHuggingFace(
   prompt: string,
-  targetModel: ModelConfig
+  targetModel: ModelConfig,
+  mode: OptimizationMode = "balanced"
 ): Promise<OptimizationResponse> {
   const w = ensureWorker();
   const id = crypto.randomUUID();
@@ -103,6 +107,6 @@ export function optimizeWithHuggingFace(
       resolve: (val) => resolve(val as OptimizationResponse),
       reject,
     });
-    w.postMessage({ type: "optimize", id, prompt, targetModel });
+    w.postMessage({ type: "optimize", id, prompt, targetModel, mode });
   });
 }
